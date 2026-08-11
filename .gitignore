@@ -1,0 +1,10 @@
+# Build output
+/doone
+/dist/
+
+# Go
+*.test
+*.out
+
+# Editors
+.DS_Store

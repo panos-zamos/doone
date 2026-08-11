@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>doone</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+
+<main id="app" class="app" data-phase="loading">
+
+  <!-- Pick. The whole list. One decision. -->
+  <section class="screen" id="screen-pick" aria-label="Pick a task">
+    <div class="pick">
+
+      <header class="pick__head">
+        <h1 class="display pick__title">What are you doing next?</h1>
+        <p class="pick__lede">Read the list once. Choose one thing, then it is the only thing.</p>
+      </header>
+
+      <div class="list" id="list"></div>
+
+      <p class="empty" id="empty" hidden>Nothing on the list. Write one small thing below.</p>
+
+      <div class="row row--add">
+        <span class="row__mark" aria-hidden="true"></span>
+        <input id="draft" class="row__input" type="text" autocomplete="off"
+               placeholder="Add one small task" aria-label="Add one small task">
+      </div>
+
+      <footer class="pick__foot">
+        <p class="note" id="note" role="status"></p>
+        <button class="quiet" id="theme" type="button"></button>
+      </footer>
+
+    </div>
+  </section>
+
+  <!-- Focus. One task. The list is not sent to this screen at all. -->
+  <section class="screen" id="screen-focus" aria-label="Focus">
+    <div class="focus">
+
+      <h2 class="display focus__title" id="focus-title"></h2>
+
+      <div class="focus__body" id="focus-running">
+        <div class="meter">
+          <div class="meter__track"><span class="meter__fill" id="meter-fill"></span></div>
+          <p class="meter__label" id="time-label" role="timer" aria-live="off"></p>
+        </div>
+        <div class="focus__actions">
+          <button class="quiet" id="pause" type="button">Pause</button>
+          <button class="quiet quiet--faint" id="leave" type="button">Leave</button>
+        </div>
+      </div>
+
+      <div class="focus__body ending" id="focus-ending">
+        <p class="ending__line" id="ending-line"></p>
+        <div class="ending__choices">
+          <button class="choice choice--accent" type="button" data-outcome="done">It&rsquo;s done</button>
+          <button class="choice" type="button" data-outcome="carry">Carry to the next session</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Leaving costs a deliberate act. No accidental tap returns to the list. -->
+    <div class="veil" id="veil" hidden>
+      <div class="confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <h3 class="display confirm__title" id="confirm-title">You are still in this session.</h3>
+        <div class="confirm__options">
+          <button class="confirm__option" type="button" data-outcome="done">It&rsquo;s done, I finished early</button>
+          <button class="confirm__option" type="button" data-outcome="abandon">Abandon the session</button>
+          <button class="confirm__option" type="button" data-outcome="switch">Switch to another task</button>
+        </div>
+        <button class="quiet" id="keep-going" type="button">Keep going</button>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<p class="alert" id="alert" role="alert" hidden></p>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

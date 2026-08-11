@@ -1,0 +1,110 @@
+# doone
+
+Do one thing. doone keeps a list of small tasks, and then hides that list while you
+work on exactly one of them for 30 or 45 minutes.
+
+## Why
+
+> doone will have cli+web interface, goal is to create a list of small, achievable
+> tasks and then focus on one of them and one only with a 30 or 45 minutes timer.
+> it should be a remedy to my current work style where I am doing nothing because
+> I have so many things to do and can not dedicate to any or I am trying to do many
+> at the same time and then none is done completely and I get exhausted
+
+Two failure modes drive this project:
+
+1. The list is long, so no task starts.
+2. Several tasks run in parallel, so no task finishes, and the day ends in exhaustion.
+
+A normal task manager makes both worse. It shows the whole backlog all the time, and
+the backlog is the source of the paralysis. doone treats the list as a place you
+leave. The list exists to produce one decision. After that decision, the list goes
+away until the timer ends.
+
+## The loop
+
+1. Write tasks into a flat list. Keep each task small enough for one session.
+2. Read the list once and pick one task.
+3. Choose 30 or 45 minutes.
+4. The list disappears. Only the task and the timer stay on the screen.
+5. Work. Pause the timer if you must step away.
+6. When the timer ends, mark the task done, or carry it to the next session.
+
+## Two states
+
+| State | What you see | What you decide |
+| --- | --- | --- |
+| Pick | The whole list | Which single task to start |
+| Focus | One task and a timer | Done, or carry over |
+
+The value of doone sits in the second state. Everything the interface shows during a
+session must serve the one task on the screen. The list is never ambient during a
+session. You can still leave a session to pause, to abandon, or to switch task, but
+every exit is a deliberate act.
+
+## Scope of the first version
+
+- A single local store. One file on your machine. No accounts, no server, no sync.
+- A flat list. No projects, no tags, no priorities, no due dates, no cap on length.
+- Three session lengths: 15, 30 and 45 minutes.
+- One core with two front ends. The CLI and the web UI read and write the same store.
+- The web UI runs on your own machine.
+
+Out of scope for now: sync between devices, shared lists, streaks, charts, reports,
+board views, and a mobile app.
+
+## Install and run
+
+```
+go build -o doone .
+./doone web --open
+```
+
+doone listens on `127.0.0.1:7373` and never on a public address. Your list is one
+person's business, so it does not go on the network.
+
+The store is a single JSON file. `DOONE_STORE` or `--store` sets the path. Without
+either, doone uses `$XDG_DATA_HOME/doone/store.json`, and falls back to
+`~/.local/share/doone/store.json`.
+
+## How the timer works
+
+doone records when a session started and when it was paused. It computes the time
+that remains each time you ask. It never counts a number down.
+
+This is what makes a session survive real life. Close the tab for twenty minutes and
+come back: the session has ended, and doone offers you the choice between done and
+carried. Pause it and go home: the session loses nothing, because a pause that is
+still open keeps growing.
+
+## Status
+
+The core and the web UI work. Both screens are built, in light and dark, at desktop
+and phone widths.
+
+The task commands for the CLI are not built yet. `doone web` is the only command.
+
+The store holds more than the interface shows. Every finished session is kept, with
+its pause intervals and how it ended, and each task counts how often it carried over.
+Nothing reads that yet. It is recorded now so the questions below stay answerable
+later without a change to the store format.
+
+## Open questions
+
+1. A session can pause. How long can a pause run before the session counts as a break?
+   **Still open.** doone records each pause interval, so the question can be answered
+   from real data rather than a guess.
+2. A session can switch to another task. Should doone record the switch, so the
+   pattern becomes visible later? **Answered: yes.** A switch and an abandon do the
+   same thing to the task, but they are stored as different outcomes.
+3. A task can carry over. After several carry-overs, should doone ask you to split
+   the task or drop it? **Still open.** doone counts the carry-overs and shows a badge
+   after the first one. It does not yet say anything about the count.
+4. Does the CLI hold the terminal for the whole session, or run the timer in the
+   background? **Still open**, and now easier. Session state lives in the store and
+   the time is computed, not counted, so either answer works without a change to the
+   core.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
