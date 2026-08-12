@@ -10,6 +10,11 @@
 //
 // The list belongs to the pick screen. The server sends no tasks during a
 // session, so there is nothing here to show even by accident.
+//
+// The same rule governs the chime. It is not fired by a page timer, because a
+// window that is minimised or on another desktop has its timers throttled to
+// once a minute. It is scheduled against the audio clock instead, which runs on
+// the sound hardware and ignores that throttling.
 
 const $ = (id) => document.getElementById(id);
 
@@ -21,12 +26,14 @@ const empty = $('empty');
 const draft = $('draft');
 const noteEl = $('note');
 const themeBtn = $('theme');
+const soundBtn = $('sound');
 const focusTitle = $('focus-title');
 const focusRunning = $('focus-running');
 const focusEnding = $('focus-ending');
 const meterFill = $('meter-fill');
 const timeLabel = $('time-label');
 const endingLine = $('ending-line');
+const overtimeEl = $('overtime');
 const pauseBtn = $('pause');
 const leaveBtn = $('leave');
 const veil = $('veil');
@@ -37,6 +44,12 @@ const alertEl = $('alert');
 // the transition in app.css.
 const HANDOVER = 440;
 const TICK = 250;
+
+// The end chime sounds three times in all — at the end, and twice more at half
+// a minute apart. One chime is exactly what a person deep in a task misses.
+// Three is enough to be caught and few enough to stop nagging.
+const CHIME_TIMES = 3;
+const CHIME_GAP = 30;
 
 // What the pick screen says after a session ends. These live here because they
 // are presentation, not something the store should carry.
@@ -129,6 +142,7 @@ function handover(phase) {
 function apply(next) {
   view = next;
   setAnchor(next.session);
+  syncChimes(next);
   goto(next.phase);
   render();
 }
@@ -139,7 +153,8 @@ function setAnchor(session) {
   anchor = session
     ? {
         remaining: session.remaining_ms,
-        total: session.total_ms || 1,
+        elapsed: session.elapsed_ms,
+        total: session.total_ms,
         paused: session.paused,
         at: performance.now(),
       }
@@ -154,6 +169,20 @@ function remainingNow() {
   return Math.max(0, anchor.remaining - (performance.now() - anchor.at));
 }
 
+// The remaining time stops at zero, but the elapsed time does not — the server
+// keeps it growing past the session length. The overrun is therefore already in
+// every payload and needs no new field.
+function elapsedNow() {
+  if (!anchor) return 0;
+  if (anchor.paused) return anchor.elapsed;
+  return anchor.elapsed + (performance.now() - anchor.at);
+}
+
+function overtimeNow() {
+  if (!anchor) return 0;
+  return Math.max(0, elapsedNow() - anchor.total);
+}
+
 function clock(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const minutes = String(Math.floor(total / 60)).padStart(2, '0');
@@ -164,11 +193,35 @@ function clock(ms) {
 function paintTime() {
   if (!anchor) return;
   const left = remainingNow();
-  const done = ((anchor.total - left) / anchor.total) * 100;
+  const done = ((anchor.total - left) / Math.max(1, anchor.total)) * 100;
   meterFill.style.width = `${Math.min(100, Math.max(0, done))}%`;
   timeLabel.textContent = anchor.paused
     ? `Paused · ${clock(left)} left`
     : `${clock(left)} left`;
+  overtimeEl.textContent = `${clock(overtimeNow())} over`;
+  paintTitle();
+}
+
+// The window title is the only part of doone a covered window still shows. It
+// carries the clock to the task bar, so the state is readable without the
+// window being on top of anything.
+//
+// The overrun goes here too. The counter on the screen answers "by how much",
+// but it answers it on the screen you are not looking at, which is the whole
+// problem. The title is the one channel that reaches you anyway.
+let lastTitle = '';
+function paintTitle() {
+  let next = 'doone';
+  if (view && view.session) {
+    if (view.phase === 'ending') {
+      const over = overtimeNow();
+      next = over < 1000 ? 'Time is up · doone' : `${clock(over)} over · doone`;
+    } else if (anchor && anchor.paused) next = `Paused ${clock(remainingNow())} · doone`;
+    else next = `${clock(remainingNow())} · doone`;
+  }
+  if (next === lastTitle) return;
+  document.title = next;
+  lastTitle = next;
 }
 
 function tick() {
@@ -194,6 +247,8 @@ function render() {
 
   noteEl.textContent = note;
   themeBtn.textContent = theme() === 'dark' ? 'Light' : 'Dark';
+  paintSound();
+  paintTitle();
 
   if (view.phase === 'pick') renderList(view.tasks || []);
 
@@ -275,11 +330,17 @@ async function addTask() {
 }
 
 async function start(taskID, minutes) {
+  // Open the audio inside the click, before anything is awaited. This is the
+  // gesture the browser needs, and it is the only one a session is guaranteed
+  // to get.
+  openAudio();
   const next = await send('/api/session/start', { task_id: taskID, minutes });
   if (!next) return;
   note = '';
   view = next;
   setAnchor(next.session);
+  syncChimes(next);
+  chimeStart();
   render();
   handover(next.phase);
 }
@@ -297,6 +358,7 @@ async function end(outcome) {
   note = NOTES[outcome] ?? '';
   view = next;
   setAnchor(null);
+  syncChimes(next);
   render();
   handover('pick');
 }
@@ -311,6 +373,178 @@ function closeConfirm() {
   confirmOpen = false;
   veil.hidden = true;
   leaveBtn.focus();
+}
+
+/* ---- sound -------------------------------------------------------------- */
+
+// The chimes are made here rather than fetched. Two oscillators cost nothing to
+// ship, and doone stays a binary with no assets it did not write.
+//
+// A browser refuses to play sound until the person has touched the page. The
+// click that starts a session is that touch, which is why the start chime is
+// not only a courtesy: it opens the audio for the chime that matters, three
+// quarters of an hour later.
+
+const SOUND_KEY = 'doone.sound';
+
+// The chime, gathered in one place so it can be tuned without reading the code
+// around it. Peaks are gain, from 0 to 1. `.panos/chime.html` plays these
+// numbers in a browser and prints this block back with whatever you settle on.
+const CHIME = {
+  wave: 'sine',
+  startHz: 587.33,
+  startSeconds: 0.52,
+  startPeak: 0.27,
+  lowHz: 659.25,
+  highHz: 987.77,
+  apart: 0.17,
+  lowSeconds: 0.3,
+  highSeconds: 0.42,
+  endPeak: 0.27,
+};
+
+let soundOn = storedSound();
+let audio = null;
+// Everything scheduled hangs off this one node, so silencing the lot is a
+// single disconnect that cannot half-fail.
+let bus = null;
+// Every cancellation moves this on. A schedule that was waiting for the audio
+// to open checks it before laying anything down, so a pause or a departure that
+// happened during the wait is not overwritten by a stale plan.
+let generation = 0;
+
+function storedSound() {
+  try {
+    return localStorage.getItem(SOUND_KEY) !== 'off';
+  } catch {
+    return true; // private browsing, or storage turned off
+  }
+}
+
+// openAudio resolves once the clock is actually running. resume() has to be
+// called from inside a gesture, but waiting for it afterwards is allowed.
+//
+// The wait is the point. A suspended context has a clock stopped at zero, so
+// anything scheduled against it lands at the wrong moment — and a page that
+// loads straight into a running session, after a reload or a restart, has had
+// no gesture yet. Scheduling is therefore held until the first touch.
+function openAudio() {
+  if (!soundOn) return Promise.resolve(null);
+  if (!audio) {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return Promise.resolve(null);
+    audio = new Ctor();
+    bus = audio.createGain();
+    bus.connect(audio.destination);
+  }
+  if (audio.state === 'running') return Promise.resolve(audio);
+  // A resume that settles is not proof the clock runs. It can resolve and leave
+  // the context asleep when the machine has no sound output, so the state is
+  // read again rather than assumed.
+  return Promise.resolve(audio.resume()).then(
+    () => (audio.state === 'running' ? audio : null),
+    () => null,
+  );
+}
+
+function cancelChimes() {
+  generation++;
+  if (!audio) return;
+  try {
+    bus.disconnect();
+  } catch {
+    // Already gone. A fresh bus below is all that matters.
+  }
+  bus = audio.createGain();
+  bus.connect(audio.destination);
+}
+
+// tone schedules one note. The envelope ramps rather than switches, because a
+// square edge on a sine wave clicks.
+function tone(at, hz, seconds, peak) {
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = CHIME.wave;
+  osc.frequency.value = hz;
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + seconds);
+  osc.connect(gain).connect(bus);
+  osc.start(at);
+  osc.stop(at + seconds + 0.05);
+}
+
+// One soft note. Quiet enough to be a confirmation rather than an event.
+async function chimeStart() {
+  const ctx = await openAudio();
+  if (!ctx || !soundOn) return;
+  tone(ctx.currentTime + 0.02, CHIME.startHz, CHIME.startSeconds, CHIME.startPeak);
+}
+
+// A rising fifth, three times over a minute. It is laid down in one go, so a
+// throttled or frozen page cannot delay it.
+async function scheduleEnd(remainingMS) {
+  const mine = generation;
+  const ctx = await openAudio();
+  if (!ctx || mine !== generation) return;
+  const first = ctx.currentTime + Math.max(0, remainingMS) / 1000;
+  for (let i = 0; i < CHIME_TIMES; i++) {
+    const at = first + i * CHIME_GAP;
+    tone(at, CHIME.lowHz, CHIME.lowSeconds, CHIME.endPeak);
+    tone(at + CHIME.apart, CHIME.highHz, CHIME.highSeconds, CHIME.endPeak);
+  }
+}
+
+// syncChimes derives the schedule from the same view the screen is drawn from,
+// so every refresh corrects it. That matters after the machine sleeps: the
+// audio clock sleeps too, and the next refresh puts the chime back where the
+// server says it belongs.
+function syncChimes(next) {
+  const session = next.session;
+  if (!session) {
+    cancelChimes();
+    return;
+  }
+  // Once the time is up the chimes are already scheduled and one may be
+  // sounding. Rescheduling here would cut it off and start it again, which is
+  // what the expiry re-check would otherwise do every two seconds.
+  if (session.remaining_ms <= 0) return;
+  cancelChimes();
+  if (session.paused) return;
+  scheduleEnd(session.remaining_ms);
+}
+
+// A reload during a session leaves the audio shut, because a clock can only
+// start after the person has touched the page. The first touch of any kind
+// opens it and puts the chime back. The test is whether the clock runs, not
+// whether a context exists — a context made before any gesture exists but is
+// asleep, and treating that as done is how the chime goes missing.
+function unlock() {
+  if (!soundOn || (audio && audio.state === 'running')) return;
+  openAudio().then((ctx) => {
+    if (ctx && view) syncChimes(view);
+  });
+}
+
+function paintSound() {
+  soundBtn.textContent = soundOn ? 'Sound on' : 'Sound off';
+  soundBtn.setAttribute('aria-pressed', String(soundOn));
+}
+
+function toggleSound() {
+  soundOn = !soundOn;
+  try {
+    localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off');
+  } catch {
+    // Without storage the choice lasts for this page only, which is still
+    // better than refusing to switch.
+  }
+  // This click is itself a gesture, so turning sound on here is enough to open
+  // the audio for the session that follows.
+  if (soundOn) openAudio();
+  else cancelChimes();
+  paintSound();
+  if (view) syncChimes(view);
 }
 
 /* ---- theme -------------------------------------------------------------- */
@@ -358,7 +592,11 @@ draft.addEventListener('keydown', (event) => {
 });
 
 themeBtn.addEventListener('click', toggleTheme);
+soundBtn.addEventListener('click', toggleSound);
 pauseBtn.addEventListener('click', togglePause);
+
+document.addEventListener('pointerdown', unlock);
+document.addEventListener('keydown', unlock);
 leaveBtn.addEventListener('click', openConfirm);
 keepGoing.addEventListener('click', closeConfirm);
 
@@ -382,4 +620,5 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintTheme
 
 setInterval(tick, TICK);
 paintTheme();
+paintSound();
 refresh();

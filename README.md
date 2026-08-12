@@ -83,6 +83,28 @@ come back: the session has ended, and doone offers you the choice between done a
 carried. Pause it and go home: the session loses nothing, because a pause that is
 still open keeps growing.
 
+## How the end reaches you
+
+A timer you do not notice is a timer that did not work. doone marks the end four
+ways, so the moment survives a second screen and a task you are deep inside.
+
+1. A chime, three times over — at the end, and again after thirty and sixty
+   seconds. One softer note sounds when a session starts. That note tells you the
+   sound is on, and gives you the chance to turn it off before the evening.
+2. The window title carries the clock, so a covered window still reports the time
+   from the task bar.
+3. The whole screen takes a wash of the accent colour. The corner of your eye
+   catches it before you read a word.
+4. A quiet counter runs forward past the end, so a session you come back to late
+   tells you how late.
+
+`Sound on` and `Sound off` sit beside the theme switch on the pick screen. The
+choice stays in the browser and never reaches the store.
+
+The chime is scheduled against the audio clock at the moment the session starts,
+rather than fired by a page timer. A minimised window has its timers slowed to one
+a minute. The audio clock ignores that, so the chime arrives on time.
+
 ## Status
 
 The core and the web UI work. Both screens are built, in light and dark, at desktop

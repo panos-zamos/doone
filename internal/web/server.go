@@ -71,6 +71,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.handleIndex(static))
 	s.mux.Handle("GET /app.css", files)
 	s.mux.Handle("GET /app.js", files)
+	s.mux.Handle("GET /favicon.svg", files)
+	// index.html names the SVG, so a browser that reads the link never asks for
+	// this. One that asks anyway gets an empty answer rather than a 404 in the
+	// log on every page load.
+	s.mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
 
 	s.mux.HandleFunc("GET /api/state", s.handleState)
 	s.mux.HandleFunc("POST /api/tasks", s.handleAddTask)

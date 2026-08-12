@@ -91,6 +91,27 @@ input::placeholder { color: var(--faint); }
   min-height: 100dvh;
 }
 
+/* The end of a session is the one moment doone is allowed to interrupt, and it
+   must survive being on a second screen. A wash of the accent across the whole
+   surface is readable from the corner of the eye, before any word is read. It
+   sits under both screens, so nothing above it moves. */
+.app::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+  /* Out is quick, in is slow. The wash builds as an alarm does, and clears as
+     soon as the question is answered — otherwise the pick screen arrives still
+     carrying the colour of the session you just closed. */
+  transition: opacity 260ms ease;
+}
+.app[data-phase="ending"]::before {
+  opacity: 0.1;
+  transition: opacity 900ms ease;
+}
+
 /* Both screens sit in the layout at once so the change between them is a
    cross-fade rather than a jump. Only one is ever reachable. */
 /* visibility keeps a hidden screen away from the keyboard and from assistive
@@ -260,8 +281,15 @@ input::placeholder { color: var(--faint); }
 .quiet--faint { color: var(--faint); }
 .quiet--faint:hover { color: var(--muted); }
 
-#theme { font-size: 11px; letter-spacing: 0.11em; color: var(--faint); }
-#theme:hover { color: var(--muted); }
+.pick__toggles {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 0 0 auto;
+}
+
+#theme, #sound { font-size: 11px; letter-spacing: 0.11em; color: var(--faint); }
+#theme:hover, #sound:hover { color: var(--muted); }
 
 /* ---- focus -------------------------------------------------------------- */
 
@@ -333,10 +361,25 @@ input::placeholder { color: var(--faint); }
 }
 
 .ending { gap: 38px; animation: rise 520ms ease both; }
+.ending__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
 .ending__line {
   margin: 0;
   font-size: 15px;
   color: var(--muted);
+}
+/* The overtime reads as the same instrument as the running clock, only
+   quieter. It reports, it does not push. */
+.ending__over {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
 }
 .ending__choices {
   display: flex;
@@ -404,6 +447,8 @@ input::placeholder { color: var(--faint); }
 @media (prefers-reduced-motion: reduce) {
   .ending, .veil { animation-duration: 1ms; }
   .focus__title, .meter__fill { transition-duration: 1ms; }
+  /* The wash still arrives. Only the fade to it goes. */
+  .app::before { transition-duration: 1ms; }
 }
 
 /* ---- errors ------------------------------------------------------------- */

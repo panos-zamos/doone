@@ -172,3 +172,8 @@ This file covers using doone. If you are changing its code, the conventions are:
   stores a remaining-time value is wrong.
 - `newView` in `internal/web/view.go` withholds the task list outside the pick phase.
   `TestFocusNeverCarriesTheList` guards it. Do not weaken either.
+- The end chime is scheduled against the audio clock when the session starts. Do not
+  replace it with a page timer. A minimised window has its timers slowed to one a
+  minute, and the chime would arrive that late.
+- Nothing in the browser counts the overtime either. It comes from `elapsed_ms`, which
+  the server lets grow past the session length.

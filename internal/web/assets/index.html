@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>doone</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -32,7 +33,10 @@
 
       <footer class="pick__foot">
         <p class="note" id="note" role="status"></p>
-        <button class="quiet" id="theme" type="button"></button>
+        <div class="pick__toggles">
+          <button class="quiet" id="sound" type="button"></button>
+          <button class="quiet" id="theme" type="button"></button>
+        </div>
       </footer>
 
     </div>
@@ -56,7 +60,12 @@
       </div>
 
       <div class="focus__body ending" id="focus-ending">
-        <p class="ending__line" id="ending-line"></p>
+        <div class="ending__head">
+          <p class="ending__line" id="ending-line"></p>
+          <!-- The clock keeps running forward, quietly, so a session you came
+               back to late tells you how late. -->
+          <p class="ending__over" id="overtime" role="timer" aria-live="off"></p>
+        </div>
         <div class="ending__choices">
           <button class="choice choice--accent" type="button" data-outcome="done">It&rsquo;s done</button>
           <button class="choice" type="button" data-outcome="carry">Carry to the next session</button>
