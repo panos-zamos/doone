@@ -67,6 +67,12 @@ The store is a single JSON file. `DOONE_STORE` or `--store` sets the path. Witho
 either, doone uses `$XDG_DATA_HOME/doone/store.json`, and falls back to
 `~/.local/share/doone/store.json`.
 
+## Letting an agent add tasks
+
+doone takes tasks over HTTP, so an agent can put work on the list for you.
+[AGENTS.md](AGENTS.md) is written to be handed to one. Most of it is about what to add
+rather than how, because the failure an agent brings to a focus tool is a long list.
+
 ## How the timer works
 
 doone records when a session started and when it was paused. It computes the time
