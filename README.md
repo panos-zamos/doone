@@ -42,10 +42,35 @@ session must serve the one task on the screen. The list is never ambient during 
 session. You can still leave a session to pause, to abandon, or to switch task, but
 every exit is a deliberate act.
 
+## Work and personal
+
+doone keeps two lists, `work` and `personal`. One is on screen at a time. The other
+stays in the store and out of sight.
+
+A workspace is not a tag, a project or a folder. A task belongs to exactly one of the
+two, the two do not nest, and there is no screen that shows both. The split exists for
+one reason: what to do next is a different question at your desk and at home, and one
+list holding both makes the decision twice as long as either version of it needs to be.
+
+Everything else stays as it was. The lists share one store and one session, so starting
+work is still refused while a session runs, whichever list the other task is on. A task
+written on the wrong list moves across from the row it sits in.
+
+Two rules keep the split from becoming a hiding place:
+
+1. There is no view of both lists at once. A combined list is the disease.
+2. The pick screen never says how many tasks the other list holds. A count is not a
+   list, but it is list pressure, and the pick screen carries one decision.
+
+The cost is real and you should know it. A workspace is a curtain, not a subtraction.
+Forty tasks split two ways are still forty tasks. Only finishing them, or dropping them,
+makes the number smaller.
+
 ## Scope of the first version
 
 - A single local store. One file on your machine. No accounts, no server, no sync.
-- A flat list. No projects, no tags, no priorities, no due dates, no cap on length.
+- Two flat lists, work and personal. Inside a list there are no projects, no tags, no
+  priorities, no due dates and no cap on length.
 - Three session lengths: 15, 30 and 45 minutes.
 - One core with two front ends. The CLI and the web UI read and write the same store.
 - The web UI runs on your own machine.
@@ -66,6 +91,17 @@ person's business, so it does not go on the network.
 The store is a single JSON file. `DOONE_STORE` or `--store` sets the path. Without
 either, doone uses `$XDG_DATA_HOME/doone/store.json`, and falls back to
 `~/.local/share/doone/store.json`.
+
+Do not run a second copy against a second store to keep work and personal apart. Each
+store carries a session of its own, so two copies let two sessions run at once. That is
+the failure doone exists to prevent, and it is why the two lists live in one file.
+
+A store written before the two lists existed opens without a migration step. Every task
+in it arrives on the work list, and you move the personal ones across from their rows.
+
+The step goes one way. doone refuses a store written by a later version of itself, so
+once this build has written your file, a build without the two lists cannot open it. Copy
+the store first if you expect to go back.
 
 ## Letting an agent add tasks
 
@@ -113,9 +149,9 @@ and phone widths.
 The task commands for the CLI are not built yet. `doone web` is the only command.
 
 The store holds more than the interface shows. Every finished session is kept, with
-its pause intervals and how it ended, and each task counts how often it carried over.
-Nothing reads that yet. It is recorded now so the questions below stay answerable
-later without a change to the store format.
+its pause intervals, how it ended and which list it belonged to, and each task counts
+how often it carried over. Nothing reads that yet. It is recorded now so the questions
+below stay answerable later without a change to the store format.
 
 ## Open questions
 
@@ -132,6 +168,9 @@ later without a change to the store format.
    background? **Still open**, and now easier. Session state lives in the store and
    the time is computed, not counted, so either answer works without a change to the
    core.
+5. The two lists hide each other. What stops the hidden one growing? **Still open.** The
+   answer has to be the weekly review, which must count both lists and report one total.
+   Until that exists, doone can make a backlog easier to ignore than it was before.
 
 ## Licence
 

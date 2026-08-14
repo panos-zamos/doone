@@ -7,7 +7,10 @@ import (
 )
 
 // Version is the store schema version.
-const Version = 1
+//
+// Version 2 added workspaces. A version 1 file loads without a migration step:
+// Normalise puts every task that names no workspace on the default list.
+const Version = 2
 
 // Phase is what the interface shows. It has four values. The design also has
 // "entering" and "leaving", but those exist only to drive a cross-fade and stay
@@ -26,10 +29,18 @@ const (
 )
 
 // State is everything doone keeps.
+//
+// One state holds every workspace, and that is deliberate. The active session
+// lives here, so one session at a time holds across all of the lists. Splitting
+// the lists into separate files would give each of them a session of its own,
+// and two sessions running at once is the failure doone exists to prevent.
 type State struct {
-	Version int      `json:"version"`
-	Tasks   []Task   `json:"tasks"`
-	Active  *Session `json:"active_session,omitempty"`
+	Version int `json:"version"`
+	// Workspace is the list on screen. Tasks on the other lists stay in the
+	// store and stay out of sight.
+	Workspace string   `json:"workspace"`
+	Tasks     []Task   `json:"tasks"`
+	Active    *Session `json:"active_session,omitempty"`
 	// History keeps every finished session, including its pause intervals.
 	// Nothing reads it yet. It is recorded so questions about breaks, switches
 	// and repeated carry-overs stay answerable without a store migration.
@@ -38,7 +49,44 @@ type State struct {
 
 // NewState returns an empty store at the current schema version.
 func NewState() *State {
-	return &State{Version: Version, Tasks: []Task{}}
+	return &State{Version: Version, Workspace: DefaultWorkspace, Tasks: []Task{}}
+}
+
+// Normalise fills in what an older store left out. A file written before
+// workspaces existed names none, so every task it holds goes on the default
+// list and the user moves what belongs elsewhere.
+//
+// It also repairs a workspace nobody recognises, which is what a hand-edited
+// store can produce. Dropping such a task would lose work, so it comes back to
+// the default list where the user can see it.
+func (s *State) Normalise() {
+	if !ValidWorkspace(s.Workspace) {
+		s.Workspace = DefaultWorkspace
+	}
+	for i := range s.Tasks {
+		if !ValidWorkspace(s.Tasks[i].Workspace) {
+			s.Tasks[i].Workspace = DefaultWorkspace
+		}
+	}
+}
+
+// SetWorkspace puts another list on screen.
+//
+// It refuses while a session runs. The list is not on screen then, so there is
+// nothing to switch, and every way out of a session in doone is a deliberate
+// act rather than a side effect of another one.
+func (s *State) SetWorkspace(name string) error {
+	if !ValidWorkspace(name) {
+		return fmt.Errorf("%q: %w", name, ErrUnknownWorkspace)
+	}
+	if name == s.Workspace {
+		return nil
+	}
+	if s.Active != nil {
+		return ErrSessionActive
+	}
+	s.Workspace = name
+	return nil
 }
 
 // Phase reports which screen the state calls for.
@@ -55,12 +103,20 @@ func (s *State) Phase(now time.Time) Phase {
 	}
 }
 
-// OpenTasks returns the tasks that belong on the list, oldest first. Completed
-// tasks stay in the store but leave the list.
+// OpenTasks returns the tasks that belong on the list now, oldest first. That
+// is the open tasks of the workspace on screen. Completed tasks stay in the
+// store but leave the list, and the other workspace is not on screen at all.
 func (s *State) OpenTasks() []Task {
+	return s.OpenTasksIn(s.Workspace)
+}
+
+// OpenTasksIn returns the open tasks of one workspace, oldest first. The pick
+// screen never calls this for anything but the live list. It exists for the
+// weekly review, which has to count every list to be honest about the total.
+func (s *State) OpenTasksIn(workspace string) []Task {
 	open := make([]Task, 0, len(s.Tasks))
 	for _, t := range s.Tasks {
-		if !t.Done() {
+		if !t.Done() && t.Workspace == workspace {
 			open = append(open, t)
 		}
 	}
@@ -77,15 +133,48 @@ func (s *State) Task(id string) (*Task, error) {
 	return nil, fmt.Errorf("task %q: %w", id, ErrTaskNotFound)
 }
 
-// AddTask puts a task on the list. The caller supplies the id, so tests can be
+// AddTask puts a task on a list. The caller supplies the id, so tests can be
 // deterministic and the domain needs no source of randomness.
-func (s *State) AddTask(id, text string, now time.Time) (*Task, error) {
+//
+// An empty workspace means the list on screen. A caller that has never heard of
+// workspaces — an older agent, a script written last month — therefore writes
+// to the list the user is looking at, rather than dropping the task behind the
+// curtain on a list they are not.
+func (s *State) AddTask(id, text, workspace string, now time.Time) (*Task, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, ErrEmptyText
 	}
-	s.Tasks = append(s.Tasks, Task{ID: id, Text: text, CreatedAt: now})
+	if workspace == "" {
+		workspace = s.Workspace
+	}
+	if !ValidWorkspace(workspace) {
+		return nil, fmt.Errorf("%q: %w", workspace, ErrUnknownWorkspace)
+	}
+	s.Tasks = append(s.Tasks, Task{ID: id, Text: text, Workspace: workspace, CreatedAt: now})
 	return &s.Tasks[len(s.Tasks)-1], nil
+}
+
+// MoveTask puts a task on another list. It is how a task written on the wrong
+// list, or inherited from a store that had only one, reaches the right one.
+//
+// The task of a running session cannot move. Start ties the live list to the
+// task for a reason, and a move is the other way the two could come apart: the
+// session would end on a list that no longer holds the task just worked on, and
+// a carried task would appear to have vanished.
+func (s *State) MoveTask(id, workspace string) error {
+	if !ValidWorkspace(workspace) {
+		return fmt.Errorf("%q: %w", workspace, ErrUnknownWorkspace)
+	}
+	t, err := s.Task(id)
+	if err != nil {
+		return err
+	}
+	if s.Active != nil && s.Active.TaskID == t.ID {
+		return ErrSessionActive
+	}
+	t.Workspace = workspace
+	return nil
 }
 
 // Start begins a session on one task. It refuses while another session runs,
@@ -104,7 +193,17 @@ func (s *State) Start(taskID string, minutes int, now time.Time) error {
 	if t.Done() {
 		return fmt.Errorf("task %q: %w", taskID, ErrTaskDone)
 	}
-	s.Active = &Session{TaskID: t.ID, Minutes: minutes, StartedAt: now}
+	// The task decides the list, not the other way round. Through the interface
+	// the two already agree, because you pick from the list you can see. It
+	// matters for a caller that names a task on the other list: without this the
+	// session would end back on a list that does not hold its own task.
+	s.Workspace = t.Workspace
+	s.Active = &Session{
+		TaskID:    t.ID,
+		Workspace: t.Workspace,
+		Minutes:   minutes,
+		StartedAt: now,
+	}
 	return nil
 }
 

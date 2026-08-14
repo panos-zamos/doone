@@ -157,6 +157,31 @@ input::placeholder { color: var(--faint); }
   flex-direction: column;
   gap: 10px;
 }
+
+/* The workspace switcher. It sits above the question, because which list you
+   are on is context for the question rather than part of it. The live one is
+   the only one that reads as text; the other is faint enough to be a way out
+   rather than a second thing to consider. */
+.spaces {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 6px;
+}
+.space {
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--faint);
+  padding: 2px 0;
+  border-bottom: 1px solid transparent;
+  transition: color 200ms ease, border-color 200ms ease;
+}
+.space:hover { color: var(--muted); }
+.space[aria-current="true"] {
+  color: var(--fg);
+  border-bottom-color: var(--accent);
+}
 .pick__title {
   font-size: 38px;
   line-height: 1.15;
@@ -204,9 +229,28 @@ input::placeholder { color: var(--faint); }
 .row:hover .row__durations,
 .row:focus-within .row__durations { opacity: 1; }
 
-/* Touch has no hover, so the choice must always be visible there. */
+/* Moving a task to the other list is a repair, not a choice the row is asking
+   you to make. It stays out of the way until you reach for the row, and even
+   then it never competes with the durations for attention. */
+.row__move {
+  flex: 0 0 auto;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity 220ms ease, color 200ms ease;
+}
+.row:hover .row__move,
+.row:focus-within .row__move { opacity: 1; }
+.row__move:hover { color: var(--muted); }
+
+/* Touch has no hover, so the choice must always be visible there. The move
+   stays visible too, because there is no other way to reach it — but it stays
+   quieter than the durations, which are what the row is actually asking. */
 @media (hover: none) {
   .row__durations { opacity: 1; }
+  .row__move { opacity: 0.55; }
 }
 
 .duration {

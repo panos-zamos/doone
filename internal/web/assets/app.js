@@ -24,6 +24,7 @@ const screenFocus = $('screen-focus');
 const list = $('list');
 const empty = $('empty');
 const draft = $('draft');
+const spaces = $('spaces');
 const noteEl = $('note');
 const themeBtn = $('theme');
 const soundBtn = $('sound');
@@ -250,7 +251,10 @@ function render() {
   paintSound();
   paintTitle();
 
-  if (view.phase === 'pick') renderList(view.tasks || []);
+  if (view.phase === 'pick') {
+    renderSpaces();
+    renderList(view.tasks || []);
+  }
 
   if (view.session) {
     focusTitle.textContent = view.session.task_text;
@@ -263,6 +267,36 @@ function render() {
   }
 
   veil.hidden = !confirmOpen;
+}
+
+// The server names the lists and says which one is live. The switcher is drawn
+// from that, so the browser holds no opinion about how many lists there are.
+function renderSpaces() {
+  spaces.replaceChildren();
+  for (const name of view.workspaces || []) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'space';
+    button.textContent = name;
+    button.setAttribute('aria-current', String(name === view.workspace));
+    button.addEventListener('click', () => switchWorkspace(name));
+    spaces.append(button);
+  }
+  // Saying which list you are adding to, at the point of typing, is what stops
+  // a work task landing in the evening list. The empty message names it too:
+  // "nothing on the list" is a different sentence when the other list is full.
+  draft.placeholder = view.workspace
+    ? `Add one small task to ${view.workspace}`
+    : 'Add one small task';
+  empty.textContent = view.workspace
+    ? `Nothing on the ${view.workspace} list. Write one small thing below.`
+    : 'Nothing on the list. Write one small thing below.';
+}
+
+// otherSpace is where the move button sends a task. doone keeps two lists, so
+// "the other one" is unambiguous and needs no menu.
+function otherSpace() {
+  return (view.workspaces || []).find((name) => name !== view.workspace) || '';
 }
 
 function renderList(tasks) {
@@ -285,6 +319,17 @@ function renderList(tasks) {
       badge.className = 'row__carried';
       badge.textContent = 'carried';
       row.append(badge);
+    }
+
+    const other = otherSpace();
+    if (other) {
+      const move = document.createElement('button');
+      move.type = 'button';
+      move.className = 'row__move';
+      move.textContent = `→ ${other}`;
+      move.setAttribute('aria-label', `Move "${task.text}" to ${other}`);
+      move.addEventListener('click', () => moveTask(task.id, other));
+      row.append(move);
     }
 
     const durations = document.createElement('div');
@@ -322,11 +367,38 @@ function showAlert(message) {
 async function addTask() {
   const text = draft.value.trim();
   if (!text) return;
-  const next = await send('/api/tasks', { text });
+  // The list on screen is named, rather than left to the server to assume. A
+  // second tab may have switched the live list since this page last looked, and
+  // the task belongs where the person typing it can see it.
+  const next = await send('/api/tasks', { text, workspace: view?.workspace });
   if (!next) return;
   draft.value = '';
   apply(next);
   draft.focus();
+}
+
+async function switchWorkspace(name) {
+  if (!view || name === view.workspace) return;
+  const next = await send('/api/workspace', { workspace: name });
+  if (next) {
+    note = '';
+    apply(next);
+  }
+}
+
+async function moveTask(id, workspace) {
+  // The row is about to leave, and with it the button that was focused. Keeping
+  // the place in the list rather than dropping to the top of the page is what a
+  // keyboard needs to move a second task without starting over.
+  const place = [...list.querySelectorAll('.row')].findIndex((row) => row.contains(document.activeElement));
+  const next = await send(`/api/tasks/${encodeURIComponent(id)}/workspace`, { workspace });
+  if (!next) return;
+  apply(next);
+  if (place < 0) return;
+  const rows = list.querySelectorAll('.row__move');
+  const landing = rows[Math.min(place, rows.length - 1)];
+  if (landing) landing.focus();
+  else draft.focus();
 }
 
 async function start(taskID, minutes) {

@@ -80,7 +80,7 @@ func TestSessionRemaining(t *testing.T) {
 // state must be "ending", not a stale countdown.
 func TestSessionSurvivesAClosedTab(t *testing.T) {
 	s := NewState()
-	if _, err := s.AddTask("t1", "Write the pricing paragraphs", base); err != nil {
+	if _, err := s.AddTask("t1", "Write the pricing paragraphs", "", base); err != nil {
 		t.Fatalf("AddTask: %v", err)
 	}
 	if err := s.Start("t1", 15, base); err != nil {
@@ -104,7 +104,7 @@ func TestSessionSurvivesAClosedTab(t *testing.T) {
 // alone must lose no time at all.
 func TestPausedSessionSurvivesAClosedTab(t *testing.T) {
 	s := NewState()
-	if _, err := s.AddTask("t1", "Reply to Mira", base); err != nil {
+	if _, err := s.AddTask("t1", "Reply to Mira", "", base); err != nil {
 		t.Fatalf("AddTask: %v", err)
 	}
 	if err := s.Start("t1", 15, base); err != nil {
@@ -180,7 +180,7 @@ func TestPhase(t *testing.T) {
 // started returns a state with one task and a fifteen-minute session running.
 func started() *State {
 	s := NewState()
-	_, _ = s.AddTask("t1", "Cut slide 4 down to one sentence", base)
+	_, _ = s.AddTask("t1", "Cut slide 4 down to one sentence", "", base)
 	_ = s.Start("t1", 15, base)
 	return s
 }

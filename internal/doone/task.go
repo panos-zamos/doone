@@ -18,14 +18,15 @@ import (
 
 // Errors the domain returns. Callers identify them with errors.Is.
 var (
-	ErrTaskNotFound    = errors.New("task not found")
-	ErrNoActiveSession = errors.New("no active session")
-	ErrSessionActive   = errors.New("a session is already running")
-	ErrSessionEnding   = errors.New("the session has ended")
-	ErrInvalidLength   = errors.New("invalid session length")
-	ErrInvalidOutcome  = errors.New("invalid session outcome")
-	ErrEmptyText       = errors.New("task text is empty")
-	ErrTaskDone        = errors.New("task is already done")
+	ErrTaskNotFound     = errors.New("task not found")
+	ErrNoActiveSession  = errors.New("no active session")
+	ErrSessionActive    = errors.New("a session is already running")
+	ErrSessionEnding    = errors.New("the session has ended")
+	ErrInvalidLength    = errors.New("invalid session length")
+	ErrInvalidOutcome   = errors.New("invalid session outcome")
+	ErrEmptyText        = errors.New("task text is empty")
+	ErrTaskDone         = errors.New("task is already done")
+	ErrUnknownWorkspace = errors.New("unknown workspace")
 )
 
 // Lengths are the session lengths doone offers, in minutes.
@@ -33,6 +34,30 @@ var Lengths = []int{15, 30, 45}
 
 // ValidLength reports whether m is one of the offered session lengths.
 func ValidLength(m int) bool { return slices.Contains(Lengths, m) }
+
+// A workspace is one flat list. It is not a tag, a project or a folder: a task
+// belongs to exactly one workspace, workspaces do not nest, and only one is on
+// screen at a time. The split exists because deciding what to do next is a
+// different decision at your desk and at home, and one list holding both makes
+// the pick screen twice as long as either decision needs.
+//
+// The set is fixed in code, exactly as Lengths is. Making it configurable later
+// means touching the domain, the API and the interface together.
+const (
+	WorkspaceWork     = "work"
+	WorkspacePersonal = "personal"
+)
+
+// Workspaces are the lists doone keeps, in the order the interface offers them.
+// The first is the default, and it is where a store written before workspaces
+// existed finds all of its tasks.
+var Workspaces = []string{WorkspaceWork, WorkspacePersonal}
+
+// DefaultWorkspace is the list doone opens on.
+const DefaultWorkspace = WorkspaceWork
+
+// ValidWorkspace reports whether w is one of the lists doone keeps.
+func ValidWorkspace(w string) bool { return slices.Contains(Workspaces, w) }
 
 // NewID returns a short random identifier. It is short enough to stay readable
 // when someone opens the store file.
@@ -50,6 +75,9 @@ func NewID() string {
 type Task struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
+	// Workspace names the list this task sits on. It is never empty in a
+	// loaded state, because Normalise fills it.
+	Workspace string `json:"workspace"`
 	// CarryCount counts how many sessions ended with this task carried over.
 	// The interface shows a badge when it is above zero. The count itself
 	// exists so doone can later notice a task that keeps coming back.
@@ -109,6 +137,11 @@ func ValidOutcome(o Outcome) bool {
 // Session is one stretch of work on one task.
 type Session struct {
 	TaskID string `json:"task_id"`
+	// Workspace records the list the session belonged to, rather than leaving
+	// it to be looked up from the task. A task moved to the other list later
+	// would otherwise carry every session it ever had across with it, and the
+	// weekly review would report a week that never happened.
+	Workspace string `json:"workspace"`
 	// Minutes holds the session length rather than a time.Duration, because a
 	// duration marshals to a nanosecond count and the store must stay readable.
 	Minutes   int        `json:"minutes"`

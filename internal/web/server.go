@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/panos-zamos/doone/internal/doone"
@@ -81,6 +82,8 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /api/state", s.handleState)
 	s.mux.HandleFunc("POST /api/tasks", s.handleAddTask)
+	s.mux.HandleFunc("POST /api/tasks/{id}/workspace", s.handleMoveTask)
+	s.mux.HandleFunc("POST /api/workspace", s.handleWorkspace)
 	s.mux.HandleFunc("POST /api/session/start", s.handleStart)
 	s.mux.HandleFunc("POST /api/session/pause", s.handlePause)
 	s.mux.HandleFunc("POST /api/session/end", s.handleEnd)
@@ -109,16 +112,45 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 	s.respond(w, r, state)
 }
 
+// handleAddTask puts a task on a list. Workspace is optional, and an empty one
+// means the list on screen, so a caller written before workspaces existed keeps
+// working and writes where the user is looking.
 func (s *Server) handleAddTask(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Text string `json:"text"`
+		Text      string `json:"text"`
+		Workspace string `json:"workspace"`
 	}
 	if !s.decode(w, r, &body) {
 		return
 	}
 	s.update(w, r, func(st *doone.State) error {
-		_, err := st.AddTask(doone.NewID(), body.Text, s.now())
+		_, err := st.AddTask(doone.NewID(), body.Text, body.Workspace, s.now())
 		return err
+	})
+}
+
+func (s *Server) handleMoveTask(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Workspace string `json:"workspace"`
+	}
+	if !s.decode(w, r, &body) {
+		return
+	}
+	id := r.PathValue("id")
+	s.update(w, r, func(st *doone.State) error {
+		return st.MoveTask(id, body.Workspace)
+	})
+}
+
+func (s *Server) handleWorkspace(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Workspace string `json:"workspace"`
+	}
+	if !s.decode(w, r, &body) {
+		return
+	}
+	s.update(w, r, func(st *doone.State) error {
+		return st.SetWorkspace(body.Workspace)
 	})
 }
 
@@ -207,6 +239,9 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "a session is 15, 30 or 45 minutes")
 	case errors.Is(err, doone.ErrInvalidOutcome):
 		writeError(w, http.StatusBadRequest, "unknown outcome")
+	case errors.Is(err, doone.ErrUnknownWorkspace):
+		writeError(w, http.StatusBadRequest,
+			"a workspace is "+strings.Join(doone.Workspaces, " or "))
 
 	default:
 		s.log.Error("request failed",

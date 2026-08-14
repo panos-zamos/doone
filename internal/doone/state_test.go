@@ -22,7 +22,7 @@ func TestAddTask(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			s := NewState()
-			got, err := s.AddTask("t1", tc.text, base)
+			got, err := s.AddTask("t1", tc.text, "", base)
 			if tc.wantErr != nil {
 				if !errors.Is(err, tc.wantErr) {
 					t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -103,7 +103,7 @@ func TestStart(t *testing.T) {
 
 func withTask() *State {
 	s := NewState()
-	_, _ = s.AddTask("t1", "Write the pricing paragraphs", base)
+	_, _ = s.AddTask("t1", "Write the pricing paragraphs", "", base)
 	return s
 }
 
@@ -247,7 +247,7 @@ func TestOpenTasksKeepsOrder(t *testing.T) {
 	for _, tt := range []struct{ id, text string }{
 		{"t1", "first"}, {"t2", "second"}, {"t3", "third"},
 	} {
-		if _, err := s.AddTask(tt.id, tt.text, base); err != nil {
+		if _, err := s.AddTask(tt.id, tt.text, "", base); err != nil {
 			t.Fatalf("AddTask %s: %v", tt.id, err)
 		}
 	}

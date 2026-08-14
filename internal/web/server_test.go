@@ -149,6 +149,12 @@ func TestFocusNeverCarriesTheList(t *testing.T) {
 				t.Errorf("the focus payload carried %d tasks; it must carry none",
 					len(view.Tasks))
 			}
+			// Which lists exist, and which one is live, is a pick-screen
+			// matter. A session is about one task and needs none of it.
+			if view.Workspace != "" || len(view.Workspaces) != 0 {
+				t.Errorf("the focus payload carried the lists: %q, %v",
+					view.Workspace, view.Workspaces)
+			}
 
 			// Nothing that could be used to reconstruct or summarise the list
 			// may travel either. Only the one task's own text is allowed.

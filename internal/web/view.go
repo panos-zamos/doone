@@ -13,11 +13,17 @@ import (
 // user glance at it — the data is simply not there. This is the one rule the
 // whole application exists to keep, so it is enforced here, in the payload,
 // rather than left to the browser to respect.
+//
+// The workspaces travel on the same terms. Which lists exist, and which one is
+// live, is a pick-screen matter. A session is about one task, so the focus
+// screen is told nothing about the lists it came from.
 type View struct {
-	Phase   string       `json:"phase"`
-	Tasks   []TaskView   `json:"tasks"`
-	Session *SessionView `json:"session,omitempty"`
-	Lengths []int        `json:"lengths"`
+	Phase      string       `json:"phase"`
+	Tasks      []TaskView   `json:"tasks"`
+	Session    *SessionView `json:"session,omitempty"`
+	Lengths    []int        `json:"lengths"`
+	Workspace  string       `json:"workspace,omitempty"`
+	Workspaces []string     `json:"workspaces,omitempty"`
 }
 
 // TaskView is one row of the list.
@@ -53,6 +59,11 @@ func newView(s *doone.State, now time.Time) View {
 	}
 
 	if phase == doone.PhasePick {
+		v.Workspace = s.Workspace
+		v.Workspaces = doone.Workspaces
+		// How many tasks the other list holds does not travel either. A count
+		// is not a list, but it is list pressure, and the pick screen carries
+		// one decision. The weekly review is where both lists get counted.
 		for _, t := range s.OpenTasks() {
 			v.Tasks = append(v.Tasks, TaskView{
 				ID:      t.ID,

@@ -86,6 +86,10 @@ func (s *Store) load() (*doone.State, error) {
 	if state.Tasks == nil {
 		state.Tasks = []doone.Task{}
 	}
+	// A store written before workspaces existed names none. Normalise puts its
+	// tasks on the default list, which is why an older file needs no migration
+	// step and no separate upgrade command.
+	state.Normalise()
 	state.Version = doone.Version
 	return &state, nil
 }
